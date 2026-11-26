@@ -43,6 +43,8 @@ import org.luckypray.dexkit.DexKitCacheBridge.Cache;
 
 @RunWith(AndroidJUnit4.class)
 public class DexKitBaselineTest {
+    public static final MemoryCache SHARED_CACHE = new MemoryCache();
+
     static final class MemoryCache implements Cache {
         private final ConcurrentHashMap<String, String> strings = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, List<String>> lists = new ConcurrentHashMap<>();
@@ -108,7 +110,7 @@ public class DexKitBaselineTest {
         Assert.assertTrue("baseline.json missing", baselineFile.exists());
 
         JSONObject baseline = new JSONObject(readText(baselineFile));
-        MemoryCache cache = new MemoryCache();
+        MemoryCache cache = SHARED_CACHE;
 
         Iterator<String> keys = baseline.keys();
         int count = 0;
