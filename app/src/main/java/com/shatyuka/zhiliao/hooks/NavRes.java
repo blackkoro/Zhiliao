@@ -2,7 +2,17 @@ package com.shatyuka.zhiliao.hooks;
 
 import android.view.View;
 
+import com.shatyuka.zhiliao.DexKitHelper;
 import com.shatyuka.zhiliao.Helper;
+
+import org.luckypray.dexkit.query.matchers.ClassMatcher;
+import org.luckypray.dexkit.query.matchers.FieldMatcher;
+import org.luckypray.dexkit.query.matchers.FieldsMatcher;
+import org.luckypray.dexkit.query.matchers.MethodMatcher;
+import org.luckypray.dexkit.query.matchers.MethodsMatcher;
+import org.luckypray.dexkit.wrap.DexMethod;
+
+import java.util.List;
 
 import java.lang.reflect.Field;
 
@@ -26,20 +36,13 @@ public class NavRes implements IHook {
 
     @Override
     public void init(ClassLoader classLoader) throws Throwable {
-        try {
-            BottomNav = classLoader.loadClass("com.zhihu.android.bottomnav.a");
-            if (BottomNav.getDeclaredField("a").getType() != boolean.class)
-                throw new ClassNotFoundException("com.zhihu.android.bottomnav.BottomNav");
-        } catch (Throwable e) {
-            try {
-                BottomNav = classLoader.loadClass("com.zhihu.android.bottomnav.b");
-                if (BottomNav.getDeclaredField("a").getType() != boolean.class)
-                    throw new ClassNotFoundException("com.zhihu.android.bottomnav.BottomNav");
-            } catch (Throwable e2) {
-                BottomNav = classLoader.loadClass("com.zhihu.android.bottomnav.e");
-                if (BottomNav.getDeclaredField("a").getType() != boolean.class)
-                    throw new ClassNotFoundException("com.zhihu.android.bottomnav.BottomNav");
-            }
+        BottomNav = DexKitHelper.getClassOrNull(classLoader, "navres_bottom_nav",
+                findClass -> findClass.searchPackages("com.zhihu.android.bottomnav")
+                        .matcher(new ClassMatcher()
+                                .fields(new FieldsMatcher().add(new FieldMatcher().name("a").type(boolean.class)))
+                                .methods(new MethodsMatcher().add(new MethodMatcher().name("b").paramTypes()))));
+        if (BottomNav == null) {
+            throw new ClassNotFoundException("com.zhihu.android.bottomnav.BottomNav");
         }
         try {
             BottomNavBgViewExploreA = classLoader.loadClass("com.zhihu.android.bottomnav.core.explore.BottomNavBgViewExploreA");
@@ -56,11 +59,30 @@ public class NavRes implements IHook {
             }
         } catch (Throwable ignored) {
         }
-        FeedConfigManager = Helper.findClass(classLoader, "com.zhihu.android.", 0, 2,
-                (Class<?> FeedConfigManager) -> {
-                    Class<?>[] types = FeedConfigManager.getConstructors()[0].getParameterTypes();
-                    return types.length == 6 && types[0] == String.class && types[1] == String.class && types[2] == long.class && types[3] == long.class && types[4] == types[5];
-                });
+        try {
+            List<DexMethod> candidates = DexKitHelper.getMethodsOrEmpty("navres_feed_config_candidates",
+                    findMethod -> findMethod.searchPackages("com.zhihu.android")
+                            .matcher(new MethodMatcher()
+                                    .name("<init>")
+                                    .paramCount(6, 6)));
+            for (DexMethod dm : candidates) {
+                String clsName = dm.getClassName();
+                if (clsName.indexOf('.', "com.zhihu.android.".length()) >= 0) {
+                    continue;
+                }
+                List<String> pts = dm.getParamTypeNames();
+                if (pts.size() == 6
+                        && String.class.getName().equals(pts.get(0))
+                        && String.class.getName().equals(pts.get(1))
+                        && "long".equals(pts.get(2))
+                        && "long".equals(pts.get(3))
+                        && pts.get(4).equals(pts.get(5))) {
+                    FeedConfigManager = classLoader.loadClass(clsName);
+                    break;
+                }
+            }
+        } catch (ClassNotFoundException ignored) {
+        }
     }
 
     @Override

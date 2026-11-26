@@ -3,7 +3,12 @@ package com.shatyuka.zhiliao.hooks;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 
+import com.shatyuka.zhiliao.DexKitHelper;
 import com.shatyuka.zhiliao.Helper;
+
+import org.luckypray.dexkit.query.enums.StringMatchType;
+import org.luckypray.dexkit.query.matchers.ClassMatcher;
+import org.luckypray.dexkit.query.matchers.MethodMatcher;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -26,11 +31,12 @@ public class AnswerAd implements IHook {
         Class<?> AppView = classLoader.loadClass("com.zhihu.android.answer.module.content.appview.AnswerAppView").getSuperclass();
         if (AppView == null)
             throw new ClassNotFoundException("com.zhihu.android.appview.AppView");
-        Helper.findClass(classLoader, AppView.getName() + "$",
-                (Class<?> ZhihuWebViewClient) -> {
-                    shouldInterceptRequest = Helper.getMethodByParameterTypes(ZhihuWebViewClient, Helper.IZhihuWebView, WebResourceRequest.class);
-                    return shouldInterceptRequest != null;
-                });
+        shouldInterceptRequest = DexKitHelper.getMethodOrNull(classLoader, "answerad_should_intercept_request",
+                findMethod -> findMethod.searchPackages(AppView.getPackage().getName())
+                        .matcher(new MethodMatcher()
+                                .declaredClass(new ClassMatcher().className(AppView.getName() + "$", StringMatchType.StartsWith))
+                                .paramTypes(Helper.IZhihuWebView.getName(), WebResourceRequest.class.getName())
+                                .returnType(WebResourceResponse.class)));
         if (shouldInterceptRequest == null)
             throw new NoSuchMethodException("com.zhihu.android.appview.AppView$ZhihuWebViewClient.shouldInterceptRequest(IZhihuWebView, WebResourceRequest)");
     }

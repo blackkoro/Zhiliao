@@ -5,7 +5,15 @@ import android.view.View;
 import android.view.ViewParent;
 import android.webkit.WebView;
 
+import com.shatyuka.zhiliao.DexKitHelper;
 import com.shatyuka.zhiliao.Helper;
+
+import org.luckypray.dexkit.query.matchers.ClassMatcher;
+import org.luckypray.dexkit.query.matchers.FieldMatcher;
+import org.luckypray.dexkit.query.matchers.FieldsMatcher;
+import org.luckypray.dexkit.query.matchers.InterfacesMatcher;
+import org.luckypray.dexkit.query.matchers.MethodMatcher;
+import org.luckypray.dexkit.query.matchers.MethodsMatcher;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -62,12 +70,13 @@ public class Horizontal implements IHook {
             try {
                 NextBtnClickListener = classLoader.loadClass("com.zhihu.android.answer.module.content.-$$Lambda$AnswerContentView$SBFuFAGPxjHvaUrSMTPD36DYH2w");
             } catch (ClassNotFoundException e2) {
-                Helper.findClass(classLoader, "com.zhihu.android.answer.module.content.", 1, 2,
-                        (Class<?> clazz) -> {
-                            clazz.getMethod("onClick", View.class);
-                            NextBtnClickListener = clazz;
-                            return true;
-                        });
+                NextBtnClickListener = DexKitHelper.getClassOrNull(classLoader, "horizontal_next_btn_click_listener",
+                        findClass -> findClass.searchPackages("com.zhihu.android.answer.module.content")
+                                .matcher(new ClassMatcher()
+                                        .interfaces(new InterfacesMatcher().add(View.OnClickListener.class.getName()))
+                                        .methods(new MethodsMatcher().add(
+                                                new MethodMatcher().name("onClick").paramTypes(View.class).returnType(void.class)
+                                        ))));
                 if (NextBtnClickListener == null) {
                     throw new ClassNotFoundException("com.zhihu.android.answer.module.content.AnswerContentView$NextBtnClickListener");
                 }
@@ -89,13 +98,11 @@ public class Horizontal implements IHook {
         if (Helper.versionCode > 2614) {
             MixPagerContainer = classLoader.loadClass("com.zhihu.android.mix.widget.MixPagerContainer");
             Class<?> VerticalPagerContainer = classLoader.loadClass("com.zhihu.android.bootstrap.vertical_pager.VerticalPagerContainer");
-            Helper.findClass(classLoader, "com.zhihu.android.bootstrap.vertical_pager.",
-                    (Class<?> clazz) -> {
-                        if (!clazz.isEnum())
-                            return false;
-                        UserAction = clazz;
-                        return true;
-                    });
+            UserAction = DexKitHelper.getClassOrNull(classLoader, "horizontal_user_action",
+                    findClass -> findClass.searchPackages("com.zhihu.android.bootstrap.vertical_pager")
+                            .matcher(new ClassMatcher().fields(new FieldsMatcher()
+                                    .add(new FieldMatcher().name("DRAG_UP"))
+                                    .add(new FieldMatcher().name("DRAG_DOWN")))));
             if (UserAction == null)
                 throw new ClassNotFoundException("com.zhihu.android.bootstrap.vertical_pager.UserAction");
 

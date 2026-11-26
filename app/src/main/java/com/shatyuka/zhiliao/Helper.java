@@ -13,6 +13,8 @@ import android.content.res.Resources;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.luckypray.dexkit.query.matchers.ClassMatcher;
+
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -58,11 +60,12 @@ public class Helper {
     @SuppressWarnings("deprecation")
     static boolean init(ClassLoader classLoader) {
         try {
-            initSharedClasses(classLoader);
-
             prefs = context.getSharedPreferences("zhiliao_preferences", Context.MODE_PRIVATE);
             packageInfo = context.getPackageManager().getPackageInfo("com.zhihu.android", 0);
             versionCode = packageInfo.versionCode;
+            DexKitHelper.init(context, MainHook.modulePath, versionCode, context.getApplicationInfo().sourceDir);
+
+            initSharedClasses(classLoader);
 
             regex_title = compileRegex(prefs.getString("edit_title", ""));
             regex_author = compileRegex(prefs.getString("edit_author", ""));
@@ -86,8 +89,9 @@ public class Helper {
         } catch (ClassNotFoundException ignore) {
             IZhihuWebView = classLoader.loadClass("com.zhihu.android.app.search.ui.widget.SearchResultLayout").getDeclaredField("c").getType();
         }
-        WebViewClientWrapper = findClass(classLoader, "com.zhihu.android.app.mercury.web.", 0, 2,
-                (Class<?> clazz) -> clazz.getSuperclass() == WebViewClient.class);
+        WebViewClientWrapper = DexKitHelper.getClassOrNull(classLoader, "helper_webview_client_wrapper",
+                findClass -> findClass.searchPackages("com.zhihu.android.app.mercury.web")
+                        .matcher(new ClassMatcher().superClass(WebViewClient.class.getName())));
         if (WebViewClientWrapper == null)
             throw new ClassNotFoundException("com.zhihu.android.app.mercury.web.WebViewClientWrapper");
 
@@ -158,67 +162,6 @@ public class Helper {
         Toast toast = Toast.makeText(context, "", duration);
         toast.setText("知了：" + text);
         toast.show();
-    }
-
-    public interface IClassCheck {
-        boolean check(Class<?> clazz) throws Exception;
-    }
-
-    public static Class<?> findClass(ClassLoader classLoader, String beginWith, IClassCheck check) {
-        return findClass(classLoader, beginWith, 0, 1, check);
-    }
-
-    public static Class<?> findClass(ClassLoader classLoader, String beginWith, int cycleStart, int cycleRound, IClassCheck check) {
-        int count = (cycleStart + cycleRound) * 26;
-        for (int i = cycleStart * 26; i < count; i++) {
-            String className = beginWith + index2Str(i);
-            try {
-                Class<?> clazz = classLoader.loadClass(className);
-                if (check.check(clazz)) {
-                    return clazz;
-                }
-            } catch (Exception ignored) {
-            }
-            if (i > 26) {
-                String classNameNew = beginWith + index2StrNew(i);
-                try {
-                    Class<?> clazz = classLoader.loadClass(classNameNew);
-                    if (check.check(clazz)) {
-                        return clazz;
-                    }
-                } catch (Exception ignored) {
-                }
-            }
-        }
-        return null;
-    }
-
-    // a...z, aa...az, ba...bz
-    private static String index2Str(int n) {
-        StringBuilder result = new StringBuilder();
-        while (n != 0) {
-            int m = n % 26;
-            if (m == 0) {
-                result.insert(0, 'z');
-                n = n / 26 - 1;
-            } else {
-                result.insert(0, (char) ('a' + m - 1));
-                n /= 26;
-            }
-        }
-        return result.toString();
-    }
-
-    // a...z, a0...z0, a1...z1
-    private static String index2StrNew(int n) {
-        StringBuilder result = new StringBuilder();
-        int m = n % 26;
-        result.insert(0, (char) ('a' + m));
-        int cnt = n / 26;
-        if (cnt > 0) {
-            result.append(cnt - 1);
-        }
-        return result.toString();
     }
 
     public static Method getMethodByParameterTypes(Class<?> clazz, Class<?>... parameterTypes) {

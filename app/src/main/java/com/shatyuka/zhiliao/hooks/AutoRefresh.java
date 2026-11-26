@@ -1,10 +1,18 @@
 package com.shatyuka.zhiliao.hooks;
 
+import com.shatyuka.zhiliao.DexKitHelper;
 import com.shatyuka.zhiliao.Helper;
+
+import org.luckypray.dexkit.query.matchers.ClassMatcher;
+import org.luckypray.dexkit.query.matchers.FieldMatcher;
+import org.luckypray.dexkit.query.matchers.FieldsMatcher;
+import org.luckypray.dexkit.query.matchers.MethodMatcher;
+import org.luckypray.dexkit.wrap.DexMethod;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import de.robv.android.xposed.XC_MethodHook;
@@ -49,27 +57,41 @@ public class AutoRefresh implements IHook {
             Class<?> FeedAutoRefreshManager = classLoader.loadClass("com.zhihu.android.app.feed.util.FeedAutoRefreshManager");
             findTryRefreshMethod(FeedAutoRefreshManager);
         } catch (ClassNotFoundException ignored) {
-            Helper.findClass(classLoader, "com.zhihu.android.app.feed.util.", 0, 1, this::findTryRefreshMethod);
+            List<DexMethod> candidates = DexKitHelper.getMethodsOrEmpty("autorefresh_try_refresh_candidates",
+                    findMethod -> findMethod.searchPackages("com.zhihu.android.app.feed.util")
+                            .matcher(new MethodMatcher().returnType(void.class).paramCount(4, 4)));
+            for (DexMethod dm : candidates) {
+                try {
+                    Method m = dm.getMethodInstance(classLoader);
+                    if (isTryRefreshMethod(m)) {
+                        tryRefresh = m;
+                        break;
+                    }
+                } catch (NoSuchMethodException ignored2) {
+                }
+            }
         }
 
-        Helper.findClass(classLoader, "com.zhihu.android.app.feed.ui2.feed.a.", 0, 1,
-                (Class<?> clazz) -> {
-                    if (clazz.getDeclaredField("c").getType() == AtomicBoolean.class) {
-                        Class<?> FeedRemoteDataSource = clazz.getDeclaredField("a").getType();
-                        Method[] methods = FeedRemoteDataSource.getMethods();
-                        for (Method method : methods) {
-                            if ((method.getParameterCount() == 2 && method.getParameterTypes()[1] != Object.class) ||
-                                    (method.getParameterCount() == 3 && method.getParameterTypes()[2] == boolean.class)) {
-                                Class<?> FeedParams = method.getParameterTypes()[0];
-                                Params_nextUrl = FeedParams.getDeclaredField("f");
-                                Params_nextUrl.setAccessible(true);
-                                fetchFeed = method;
-                                return true;
-                            }
-                        }
+        try {
+            Class<?> helperClass = DexKitHelper.getClassOrNull(classLoader, "autorefresh_feed_helper",
+                    findClass -> findClass.searchPackages("com.zhihu.android.app.feed.ui2.feed.a")
+                            .matcher(new ClassMatcher().fields(new FieldsMatcher().add(
+                                    new FieldMatcher().name("c").type(AtomicBoolean.class)))));
+            if (helperClass != null) {
+                Class<?> FeedRemoteDataSource = helperClass.getDeclaredField("a").getType();
+                for (Method method : FeedRemoteDataSource.getMethods()) {
+                    if ((method.getParameterCount() == 2 && method.getParameterTypes()[1] != Object.class) ||
+                            (method.getParameterCount() == 3 && method.getParameterTypes()[2] == boolean.class)) {
+                        Class<?> FeedParams = method.getParameterTypes()[0];
+                        Params_nextUrl = FeedParams.getDeclaredField("f");
+                        Params_nextUrl.setAccessible(true);
+                        fetchFeed = method;
+                        break;
                     }
-                    return false;
-                });
+                }
+            }
+        } catch (NoSuchFieldException ignored) {
+        }
 
         try {
             Class<?> FeedFragment = classLoader.loadClass("com.zhihu.android.app.feed.ui2.feed.FeedFragment");
@@ -77,15 +99,16 @@ public class AutoRefresh implements IHook {
                 ui2_refresh = FeedFragment.getDeclaredMethod("refresh", boolean.class);
             } catch (NoSuchMethodException ignored) {
             }
-            Method[] methods = FeedFragment.getDeclaredMethods();
-            for (Method method : methods) {
-                if (!Modifier.isFinal(method.getModifiers()) && method.getReturnType() == void.class &&
-                        method.getParameterCount() == 2 && method.getParameterTypes()[0] == boolean.class &&
-                        method.getParameterTypes()[1].getName().startsWith("com.zhihu.android.feed.delegate.")) {
-                    ui2_refreshWithType = method;
-                    break;
-                }
-            }
+            ui2_refreshWithType = DexKitHelper.getMethodOrNull(classLoader, "autorefresh_ui2_refresh_with_type",
+                    findMethod -> findMethod.searchPackages("com.zhihu.android.app.feed.ui2.feed")
+                            .matcher(new MethodMatcher()
+                                    .declaredClass(FeedFragment.getName())
+                                    .returnType(void.class)
+                                    .paramCount(2, 2)
+                                    .addCaller(new MethodMatcher()
+                                            .declaredClass(FeedFragment.getName())
+                                            .name("refresh")
+                                            .paramTypes(boolean.class))));
             if (ui2_refreshWithType == null) {
                 for (Method method : FeedFragment.getMethods()) {
                     if (method.getName().equals("a") && method.getParameterCount() == 2 && method.getParameterTypes()[0] == boolean.class) {
@@ -175,19 +198,20 @@ public class AutoRefresh implements IHook {
         }
     }
 
-    private boolean findTryRefreshMethod(Class<?> clazz) {
-        Method[] methods = clazz.getDeclaredMethods();
-        for (Method method : methods) {
-            if (method.getReturnType() == void.class && method.getParameterCount() == 4 &&
-                    method.getParameterTypes()[0] == long.class &&
-                    method.getParameterTypes()[1] == int.class &&
-                    (method.getParameterTypes()[2].getModifiers() & Modifier.INTERFACE) != 0 &&
-                    (method.getParameterTypes()[3].getModifiers() & Modifier.ABSTRACT) != 0
-            ) {
+    private boolean isTryRefreshMethod(Method method) {
+        return method.getReturnType() == void.class && method.getParameterCount() == 4 &&
+                method.getParameterTypes()[0] == long.class &&
+                method.getParameterTypes()[1] == int.class &&
+                (method.getParameterTypes()[2].getModifiers() & Modifier.INTERFACE) != 0 &&
+                (method.getParameterTypes()[3].getModifiers() & Modifier.ABSTRACT) != 0;
+    }
+
+    private void findTryRefreshMethod(Class<?> clazz) {
+        for (Method method : clazz.getDeclaredMethods()) {
+            if (isTryRefreshMethod(method)) {
                 tryRefresh = method;
-                return true;
+                return;
             }
         }
-        return false;
     }
 }

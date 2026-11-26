@@ -6,7 +6,10 @@ import android.net.Uri;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 
+import com.shatyuka.zhiliao.DexKitHelper;
 import com.shatyuka.zhiliao.Helper;
+
+import org.luckypray.dexkit.query.matchers.MethodMatcher;
 
 import org.json.JSONObject;
 
@@ -35,21 +38,25 @@ public class ExternLink implements IHook {
     public void init(ClassLoader classLoader) throws Throwable {
         shouldOverrideUrlLoading = Helper.WebViewClientWrapper.getMethod("shouldOverrideUrlLoading", WebView.class, WebResourceRequest.class);
 
-        try {
-            H5Event = classLoader.loadClass("com.zhihu.android.app.mercury.api.a");
-        } catch (ClassNotFoundException e) {
-            H5Event = classLoader.loadClass("com.zhihu.android.app.mercury.a.a");
+        Class<?> BasePlugin2 = classLoader.loadClass("com.zhihu.android.app.mercury.plugin.BasePlugin2");
+        for (Method m : BasePlugin2.getMethods()) {
+            if ("openUrl".equals(m.getName()) && m.getParameterCount() == 1) {
+                openUrl = m;
+                H5Event = m.getParameterTypes()[0];
+                break;
+            }
+        }
+        if (H5Event == null) {
+            throw new ClassNotFoundException("com.zhihu.android.app.mercury.api.H5Event");
         }
 
-        Class<?> BasePlugin2 = classLoader.loadClass("com.zhihu.android.app.mercury.plugin.BasePlugin2");
-        openUrl = BasePlugin2.getMethod("openUrl", H5Event);
-
-        try {
-            Class<?> IntentUtils = classLoader.loadClass("com.zhihu.android.app.router.IntentUtils");
-            openUrl2 = IntentUtils.getMethod("openUrl", Context.class, Uri.class, boolean.class, boolean.class);
-        } catch (Exception e) {
-            Class<?> IntentUtils = classLoader.loadClass("com.zhihu.android.app.router.c");
-            openUrl2 = IntentUtils.getMethod("a", Context.class, Uri.class, boolean.class, boolean.class);
+        openUrl2 = DexKitHelper.getMethodOrNull(classLoader, "externlink_open_url2",
+                findMethod -> findMethod.searchPackages("com.zhihu.android.app.router")
+                        .matcher(new MethodMatcher()
+                                .paramTypes(Context.class, Uri.class, boolean.class, boolean.class)
+                                .returnType(boolean.class)));
+        if (openUrl2 == null) {
+            throw new NoSuchMethodException("com.zhihu.android.app.router.IntentUtils.openUrl");
         }
 
         H5Event_params = H5Event.getDeclaredField("i");

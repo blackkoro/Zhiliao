@@ -5,7 +5,13 @@ import android.graphics.drawable.LayerDrawable;
 import android.os.Bundle;
 import android.view.View;
 
+import com.shatyuka.zhiliao.DexKitHelper;
 import com.shatyuka.zhiliao.Helper;
+
+import org.luckypray.dexkit.query.enums.StringMatchType;
+import org.luckypray.dexkit.query.matchers.ClassMatcher;
+import org.luckypray.dexkit.query.matchers.MethodMatcher;
+import org.luckypray.dexkit.query.matchers.MethodsMatcher;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -30,17 +36,24 @@ public class StatusBar implements IHook {
 
     @Override
     public void init(ClassLoader classLoader) throws Throwable {
-        Helper.findClass(classLoader, "com.zhihu.android.base.util.", 0, 2,
-                (Class<?> StatusBarUtil) -> {
-                    String className = StatusBarUtil.getName();
-                    Class<?> combinedDrawable = classLoader.loadClass(className + "$a");
-                    Class<?> statusBarDrawable = classLoader.loadClass(className + "$b");
-                    if (!LayerDrawable.class.isAssignableFrom(combinedDrawable) || !Drawable.class.isAssignableFrom(statusBarDrawable))
-                        return false;
-                    CombinedDrawable = combinedDrawable;
+        CombinedDrawable = DexKitHelper.getClassOrNull(classLoader, "statusbar_combined_drawable",
+                findClass -> findClass.searchPackages("com.zhihu.android.base.util")
+                        .matcher(new ClassMatcher()
+                                .className("$a", StringMatchType.EndsWith)
+                                .superClass(LayerDrawable.class.getName())));
+        if (CombinedDrawable != null) {
+            String baseName = CombinedDrawable.getName().substring(0, CombinedDrawable.getName().length() - 2);
+            try {
+                Class<?> statusBarDrawable = classLoader.loadClass(baseName + "$b");
+                if (Drawable.class.isAssignableFrom(statusBarDrawable)) {
                     StatusBarDrawable = statusBarDrawable;
-                    return true;
-                });
+                } else {
+                    CombinedDrawable = null;
+                }
+            } catch (ClassNotFoundException ignored) {
+                CombinedDrawable = null;
+            }
+        }
         if (CombinedDrawable == null)
             throw new ClassNotFoundException("com.zhihu.android.base.util.StatusBarUtil$CombinedDrawable");
 

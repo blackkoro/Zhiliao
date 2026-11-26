@@ -1,6 +1,15 @@
 package com.shatyuka.zhiliao.hooks;
 
+import android.content.Context;
+import android.view.View;
+import android.view.ViewGroup;
+
+import com.shatyuka.zhiliao.DexKitHelper;
 import com.shatyuka.zhiliao.Helper;
+
+import org.luckypray.dexkit.query.matchers.ClassMatcher;
+import org.luckypray.dexkit.query.matchers.MethodMatcher;
+import org.luckypray.dexkit.query.matchers.MethodsMatcher;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedHelpers;
@@ -15,17 +24,16 @@ public class FullScreen implements IHook {
 
     @Override
     public void init(ClassLoader classLoader) throws Throwable {
-        try {
-            ClearScreenHelper_lambda = classLoader.loadClass("com.zhihu.android.feature.short_container_feature.ui.widget.toolbar.clearscreen.d$c");
-        } catch (ClassNotFoundException ignored) {
-            Helper.findClass(classLoader, "com.zhihu.android.feature.short_container_feature.ui.widget.toolbar.clearscreen.",
-                    (Class<?> clazz) -> {
-                        if (Helper.getMethodByParameterTypes(clazz, android.content.Context.class, android.view.ViewGroup.class, android.view.View.class) != null) {
-                            ClearScreenHelper_lambda = classLoader.loadClass(clazz.getName() + "$c");
-                            return true;
-                        }
-                        return false;
-                    });
+        Class<?> helper = DexKitHelper.getClassOrNull(classLoader, "fullscreen_clear_screen_helper",
+                findClass -> findClass.searchPackages("com.zhihu.android.feature.short_container_feature.ui.widget.toolbar.clearscreen")
+                        .matcher(new ClassMatcher().methods(new MethodsMatcher().add(
+                                new MethodMatcher().paramTypes(Context.class, ViewGroup.class, View.class).returnType(void.class)
+                        ))));
+        if (helper != null) {
+            try {
+                ClearScreenHelper_lambda = classLoader.loadClass(helper.getName() + "$c");
+            } catch (ClassNotFoundException ignored) {
+            }
         }
     }
 

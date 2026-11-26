@@ -1,6 +1,14 @@
 package com.shatyuka.zhiliao.hooks;
 
+import com.shatyuka.zhiliao.DexKitHelper;
 import com.shatyuka.zhiliao.Helper;
+
+import org.luckypray.dexkit.query.enums.StringMatchType;
+import org.luckypray.dexkit.query.matchers.ClassMatcher;
+import org.luckypray.dexkit.query.matchers.FieldMatcher;
+import org.luckypray.dexkit.query.matchers.FieldsMatcher;
+import org.luckypray.dexkit.query.matchers.MethodMatcher;
+import org.luckypray.dexkit.query.matchers.MethodsMatcher;
 
 import java.lang.reflect.Method;
 
@@ -20,18 +28,26 @@ public class LaunchAd implements IHook {
 
     @Override
     public void init(final ClassLoader classLoader) throws Throwable {
-        AdNetworkManager = Helper.findClass(classLoader, "com.zhihu.android.sdk.launchad.",
-                (Class<?> clazz) -> clazz.getDeclaredField("c").getType().getName().startsWith("okhttp3."));
+        AdNetworkManager = DexKitHelper.getClassOrNull(classLoader, "launchad_network_manager",
+                findClass -> findClass.searchPackages("com.zhihu.android.sdk.launchad")
+                        .matcher(new ClassMatcher()
+                                .fields(new FieldsMatcher().add(
+                                        new FieldMatcher().name("c").type("okhttp3.", StringMatchType.StartsWith)
+                                ))
+                                .methods(new MethodsMatcher().add(
+                                        new MethodMatcher().name("a")
+                                                .paramTypes(int.class, long.class, long.class, String.class)
+                                                .returnType(String.class)
+                                ))));
+        isShowLaunchAd = DexKitHelper.getMethodOrNull(classLoader, "launchad_is_show",
+                findMethod -> findMethod.searchPackages("com.zhihu.android.app.util")
+                        .matcher(new MethodMatcher().name("isShowLaunchAd").paramTypes().returnType(boolean.class)));
         if (AdNetworkManager == null) {
             throw new ClassNotFoundException("com.zhihu.android.sdk.launchad.AdNetworkManager");
         }
-        Helper.findClass(classLoader, "com.zhihu.android.app.util.", 1, 20,
-                (Class<?> LaunchAdHelper) -> {
-                    isShowLaunchAd = LaunchAdHelper.getMethod("isShowLaunchAd");
-                    return true;
-                });
-        if (isShowLaunchAd == null)
+        if (isShowLaunchAd == null) {
             throw new NoSuchMethodException("com.zhihu.android.app.util.LaunchAdHelper.isShowLaunchAd()");
+        }
     }
 
     @Override

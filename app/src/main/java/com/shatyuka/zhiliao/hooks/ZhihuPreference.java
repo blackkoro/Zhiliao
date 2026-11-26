@@ -3,6 +3,7 @@ package com.shatyuka.zhiliao.hooks;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.Intent;
 import android.content.res.XmlResourceParser;
 import android.graphics.drawable.Drawable;
@@ -20,8 +21,18 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.shatyuka.zhiliao.DexKitHelper;
 import com.shatyuka.zhiliao.Helper;
 import com.shatyuka.zhiliao.R;
+
+import org.luckypray.dexkit.query.enums.MatchType;
+import org.luckypray.dexkit.query.enums.StringMatchType;
+import org.luckypray.dexkit.query.matchers.ClassMatcher;
+import org.luckypray.dexkit.query.matchers.FieldMatcher;
+import org.luckypray.dexkit.query.matchers.FieldsMatcher;
+import org.luckypray.dexkit.query.matchers.InterfacesMatcher;
+import org.luckypray.dexkit.query.matchers.MethodMatcher;
+import org.luckypray.dexkit.query.matchers.MethodsMatcher;
 
 import org.xmlpull.v1.XmlPullParser;
 
@@ -112,45 +123,87 @@ public class ZhihuPreference implements IHook {
         DebugFragment = classLoader.loadClass("com.zhihu.android.app.ui.fragment.DebugFragment");
         Preference = classLoader.loadClass("androidx.preference.Preference");
         SwitchPreference = classLoader.loadClass("com.zhihu.android.app.ui.widget.SwitchPreference");
-        try {
-            OnPreferenceChangeListener = classLoader.loadClass("androidx.preference.Preference$d");
-            OnPreferenceClickListener = classLoader.loadClass("androidx.preference.Preference$e");
-        } catch (ClassNotFoundException e) {
-            OnPreferenceChangeListener = classLoader.loadClass("androidx.preference.Preference$c");
-            OnPreferenceClickListener = classLoader.loadClass("androidx.preference.Preference$d");
-        }
-        PreferenceFragmentCompat = classLoader.loadClass("androidx.preference.g");
-        PreferenceManager = classLoader.loadClass("androidx.preference.j");
-        PreferenceInflater = classLoader.loadClass("androidx.preference.i");
         PageInfoType = classLoader.loadClass("com.zhihu.android.data.analytics.PageInfoType");
         ZHIntent = classLoader.loadClass("com.zhihu.android.answer.entrance.AnswerPagerEntance").getMethod("buildIntent", long.class).getReturnType();
         MainActivity = classLoader.loadClass("com.zhihu.android.app.ui.activity.MainActivity");
         BasePreferenceFragment = classLoader.loadClass("com.zhihu.android.app.ui.fragment.BasePreferenceFragment");
+        PreferenceFragmentCompat = BasePreferenceFragment.getSuperclass();
         PreferenceGroup = classLoader.loadClass("androidx.preference.PreferenceGroup");
         EditTextPreference = classLoader.loadClass("androidx.preference.EditTextPreference");
         SeekBarPreference = classLoader.loadClass("androidx.preference.SeekBarPreference");
-        try {
-            OnSeekBarChangeListener = classLoader.loadClass("androidx.preference.SeekBarPreference$1");
-        } catch (ClassNotFoundException e) {
-            OnSeekBarChangeListener = classLoader.loadClass("androidx.preference.SeekBarPreference$a");
-        }
         ListPreference = classLoader.loadClass("androidx.preference.ListPreference");
         TooltipCompat = classLoader.loadClass("androidx.appcompat.widget.TooltipCompat");
 
+        Method onChange = DexKitHelper.getMethodOrNull(classLoader, "pref_on_change_listener",
+                findMethod -> findMethod.searchPackages("androidx.preference")
+                        .matcher(new MethodMatcher()
+                                .declaredClass(new ClassMatcher()
+                                        .className("androidx.preference.Preference$", StringMatchType.StartsWith)
+                                        .modifiers(Modifier.INTERFACE, MatchType.Contains))
+                                .paramTypes(Preference, Object.class)
+                                .returnType(boolean.class)));
+        if (onChange == null) {
+            throw new ClassNotFoundException("androidx.preference.Preference$OnPreferenceChangeListener");
+        }
+        OnPreferenceChangeListener = onChange.getDeclaringClass();
+
+        Method onClick = DexKitHelper.getMethodOrNull(classLoader, "pref_on_click_listener",
+                findMethod -> findMethod.searchPackages("androidx.preference")
+                        .matcher(new MethodMatcher()
+                                .declaredClass(new ClassMatcher()
+                                        .className("androidx.preference.Preference$", StringMatchType.StartsWith)
+                                        .modifiers(Modifier.INTERFACE, MatchType.Contains))
+                                .paramTypes(Preference)
+                                .returnType(boolean.class)));
+        if (onClick == null) {
+            throw new ClassNotFoundException("androidx.preference.Preference$OnPreferenceClickListener");
+        }
+        OnPreferenceClickListener = onClick.getDeclaringClass();
+        onPreferenceClick_MethodName = onClick.getName();
+
+        PreferenceManager = DexKitHelper.getClassOrNull(classLoader, "pref_manager",
+                findClass -> findClass.searchPackages("androidx.preference")
+                        .matcher(new ClassMatcher()
+                                .fields(new FieldsMatcher().add(new FieldMatcher().type(SharedPreferences.class.getName())))
+                                .methods(new MethodsMatcher()
+                                        .add(new MethodMatcher().name("<init>").paramTypes(Context.class))
+                                        .add(new MethodMatcher().paramTypes(String.class).returnType(void.class)))));
+        if (PreferenceManager == null) {
+            throw new ClassNotFoundException("androidx.preference.PreferenceManager");
+        }
+
+        inflate = DexKitHelper.getMethodOrNull(classLoader, "pref_inflate",
+                findMethod -> findMethod.searchPackages("androidx.preference")
+                        .matcher(new MethodMatcher()
+                                .paramTypes(XmlPullParser.class, PreferenceGroup)
+                                .returnType(Preference)));
+        if (inflate == null) {
+            throw new ClassNotFoundException("androidx.preference.PreferenceInflater");
+        }
+        PreferenceInflater = inflate.getDeclaringClass();
+
+        OnSeekBarChangeListener = DexKitHelper.getClassOrNull(classLoader, "pref_seekbar_listener",
+                findClass -> findClass.searchPackages("androidx.preference")
+                        .matcher(new ClassMatcher()
+                                .className("androidx.preference.SeekBarPreference$", StringMatchType.StartsWith)
+                                .interfaces(new InterfacesMatcher().add(SeekBar.OnSeekBarChangeListener.class.getName()))));
+        if (OnSeekBarChangeListener == null) {
+            throw new ClassNotFoundException("androidx.preference.SeekBarPreference$OnSeekBarChangeListener");
+        }
+
+        setIcon = Helper.getMethodByParameterTypes(Preference, Drawable.class);
         try {
             findPreference = SettingsFragment.getMethod("a", CharSequence.class);
             setSummary = Preference.getMethod("a", CharSequence.class);
-            setIcon = Preference.getMethod("a", Drawable.class);
             setVisible = Preference.getMethod("c", boolean.class);
             getKey = Preference.getMethod("C");
             setChecked = SwitchPreference.getMethod("g", boolean.class);
             getText = EditTextPreference.getMethod("i");
             getResourceId_MethodName = "v";
         } catch (NoSuchMethodException ignore) {
-            findPreference = Helper.getMethodByParameterTypes(BasePreferenceFragment.getSuperclass(), CharSequence.class);
+            findPreference = Helper.getMethodByParameterTypes(PreferenceFragmentCompat, CharSequence.class);
             try {
                 setSummary = Preference.getMethod("B0", CharSequence.class);
-                setIcon = Preference.getMethod("r0", Drawable.class);
                 setVisible = Preference.getMethod("E0", boolean.class);
                 getKey = Preference.getMethod("o");
                 setChecked = SwitchPreference.getMethod("O0", boolean.class);
@@ -158,7 +211,6 @@ public class ZhihuPreference implements IHook {
                 getResourceId_MethodName = "p";
             } catch (NoSuchMethodException ignore2) {
                 setSummary = Preference.getMethod("C0", CharSequence.class);
-                setIcon = Preference.getMethod("s0", Drawable.class);
                 setVisible = Preference.getMethod("F0", boolean.class);
                 getKey = Preference.getMethod("p");
                 setChecked = SwitchPreference.getMethod("P0", boolean.class);
@@ -179,23 +231,9 @@ public class ZhihuPreference implements IHook {
 
         setOnPreferenceChangeListener = Helper.getMethodByParameterTypes(Preference, OnPreferenceChangeListener);
         setOnPreferenceClickListener = Helper.getMethodByParameterTypes(Preference, OnPreferenceClickListener);
-        try {
-            setSharedPreferencesName = PreferenceManager.getMethod("a", String.class);
-            addPreferencesFromResource = PreferenceFragmentCompat.getMethod("b", int.class);
-            inflate = PreferenceInflater.getMethod("a", XmlPullParser.class, PreferenceGroup);
-        } catch (NoSuchMethodException e) {
-            PreferenceFragmentCompat = classLoader.loadClass("androidx.preference.f");
-            PreferenceManager = classLoader.loadClass("androidx.preference.i");
-            PreferenceInflater = classLoader.loadClass("androidx.preference.h");
-            setSharedPreferencesName = Helper.getMethodByParameterTypes(PreferenceManager, String.class);
-            try {
-                addPreferencesFromResource = PreferenceFragmentCompat.getMethod("b", int.class);
-            } catch (NoSuchMethodException e2) {
-                addPreferencesFromResource = Helper.getMethodByParameterTypes(PreferenceFragmentCompat, int.class);
-                addPreferencesFromResourceAlt = Helper.getMethodByParameterTypes(PreferenceFragmentCompat, 1, int.class);
-            }
-            inflate = Helper.getMethodByParameterTypes(PreferenceInflater, XmlPullParser.class, PreferenceGroup);
-        }
+        setSharedPreferencesName = Helper.getMethodByParameterTypes(PreferenceManager, String.class);
+        addPreferencesFromResource = Helper.getMethodByParameterTypes(PreferenceFragmentCompat, int.class);
+        addPreferencesFromResourceAlt = Helper.getMethodByParameterTypes(PreferenceFragmentCompat, 1, int.class);
         getContext = BasePreferenceFragment.getMethod("getContext");
         setTooltipText = TooltipCompat.getMethod("setTooltipText", View.class, CharSequence.class);
         startFragment = Helper.getMethodByParameterTypes(BasePreferenceFragment, ZHIntent);
@@ -203,32 +241,32 @@ public class ZhihuPreference implements IHook {
         try {
             SeekBarPreference_mMin = SeekBarPreference.getDeclaredField("b");
             SeekBarPreference_mMin.setAccessible(true);
-            SeekBarPreference_mSeekBarValueTextView = SeekBarPreference.getDeclaredField("h");
-            SeekBarPreference_mSeekBarValueTextView.setAccessible(true);
-            OnSeekBarChangeListener_seekBarPreferenceInstance = OnSeekBarChangeListener.getDeclaredField("a");
-            OnSeekBarChangeListener_seekBarPreferenceInstance.setAccessible(true);
-            ListPreference_mEntries = ListPreference.getDeclaredField("a");
-            ListPreference_mEntries.setAccessible(true);
-            ListPreference_mEntryValues = ListPreference.getDeclaredField("b");
-            ListPreference_mEntryValues.setAccessible(true);
         } catch (NoSuchFieldException e) {
             SeekBarPreference_mMin = SeekBarPreference.getDeclaredField("Y");
             SeekBarPreference_mMin.setAccessible(true);
-            SeekBarPreference_mSeekBarValueTextView = Helper.findFieldByType(SeekBarPreference, TextView.class);
-            if (SeekBarPreference_mSeekBarValueTextView == null) {
-                throw new NoSuchFieldException("mSeekBarValueTextView");
+        }
+        SeekBarPreference_mSeekBarValueTextView = Helper.findFieldByType(SeekBarPreference, TextView.class);
+        if (SeekBarPreference_mSeekBarValueTextView == null) {
+            throw new NoSuchFieldException("mSeekBarValueTextView");
+        }
+        OnSeekBarChangeListener_seekBarPreferenceInstance = Helper.findFieldByType(OnSeekBarChangeListener, SeekBarPreference);
+        if (OnSeekBarChangeListener_seekBarPreferenceInstance == null) {
+            throw new NoSuchFieldException("seekBarPreferenceInstance");
+        }
+        ListPreference_mEntries = Helper.findFieldByType(ListPreference, CharSequence[].class);
+        if (ListPreference_mEntries == null) {
+            throw new NoSuchFieldException("mEntries");
+        }
+        for (Field f : ListPreference.getDeclaredFields()) {
+            if (f.getType() == CharSequence[].class && !f.equals(ListPreference_mEntries)) {
+                f.setAccessible(true);
+                ListPreference_mEntryValues = f;
+                break;
             }
-            SeekBarPreference_mSeekBarValueTextView.setAccessible(true);
-            OnSeekBarChangeListener_seekBarPreferenceInstance = OnSeekBarChangeListener.getDeclaredField("j");
-            OnSeekBarChangeListener_seekBarPreferenceInstance.setAccessible(true);
-            ListPreference_mEntries = ListPreference.getDeclaredFields()[0];
-            ListPreference_mEntries.setAccessible(true);
-            ListPreference_mEntryValues = ListPreference.getDeclaredFields()[1];
-            ListPreference_mEntryValues.setAccessible(true);
         }
 
         ZHIntent_ctor = ZHIntent.getConstructor(Class.class, Bundle.class, String.class, Array.newInstance(PageInfoType, 0).getClass());
-        onPreferenceClick_MethodName = Helper.getMethodByParameterTypes(OnPreferenceClickListener, Preference).getName();
+        onPreferenceClick_MethodName = "onPreferenceClick";
     }
 
     @Override

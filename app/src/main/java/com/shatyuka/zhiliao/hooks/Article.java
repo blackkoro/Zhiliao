@@ -1,6 +1,13 @@
 package com.shatyuka.zhiliao.hooks;
 
+import com.shatyuka.zhiliao.DexKitHelper;
 import com.shatyuka.zhiliao.Helper;
+
+import org.luckypray.dexkit.query.matchers.ClassMatcher;
+import org.luckypray.dexkit.query.matchers.FieldMatcher;
+import org.luckypray.dexkit.query.matchers.FieldsMatcher;
+import org.luckypray.dexkit.query.matchers.MethodMatcher;
+import org.luckypray.dexkit.query.matchers.MethodsMatcher;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -25,25 +32,19 @@ public class Article implements IHook {
     @Override
     public void init(ClassLoader classLoader) throws Throwable {
         if (Helper.versionCode > 2614) {
-            try {
-                ContentMixAdapter = classLoader.loadClass("com.zhihu.android.mix.a.a");
-                getItemCount = ContentMixAdapter.getMethod("getItemCount");
-            } catch (Throwable e) {
-                try {
-                    ContentMixAdapter = classLoader.loadClass("com.zhihu.android.mix.b.a");
-                    getItemCount = ContentMixAdapter.getMethod("getItemCount");
-                } catch (Throwable e2) {
-                    try {
-                        ContentMixAdapter = classLoader.loadClass("com.zhihu.android.mix.adapter.a");
-                        getItemCount = ContentMixAdapter.getMethod("getItemCount");
-                    } catch (Throwable e3) {
-                        ContentMixAdapter = classLoader.loadClass("com.zhihu.android.mix.adapter.ContentMixAdapter");
-                        getItemCount = ContentMixAdapter.getMethod("getItemCount");
-                    }
-                }
-            }
-            ContentMixPagerFragment = classLoader.loadClass("com.zhihu.android.mix.fragment.ContentMixPagerFragment");
             Class<?> Fragment = classLoader.loadClass("androidx.fragment.app.Fragment");
+            ClassMatcher getItemCountMatcher = new ClassMatcher().methods(new MethodsMatcher().add(
+                    new MethodMatcher().name("getItemCount").paramTypes().returnType(int.class)));
+            ContentMixAdapter = DexKitHelper.getClassOrNull(classLoader, "article_content_mix_adapter",
+                    findClass -> findClass.searchPackages("com.zhihu.android.mix")
+                            .matcher(new ClassMatcher()
+                                    .fields(new FieldsMatcher().add(new FieldMatcher().type(Fragment.getName())))
+                                    .anyOf(getItemCountMatcher, new ClassMatcher().superClass(getItemCountMatcher))));
+            if (ContentMixAdapter == null) {
+                throw new ClassNotFoundException("com.zhihu.android.mix.adapter.ContentMixAdapter");
+            }
+            getItemCount = ContentMixAdapter.getMethod("getItemCount");
+            ContentMixPagerFragment = classLoader.loadClass("com.zhihu.android.mix.fragment.ContentMixPagerFragment");
             ContentMixAdapter_fragment = Helper.findFieldByType(ContentMixAdapter, Fragment);
             if (ContentMixAdapter_fragment == null) {
                 throw new NoSuchFieldException("fragment");
