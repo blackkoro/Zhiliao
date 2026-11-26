@@ -77,11 +77,21 @@ public class AutoRefresh implements IHook {
                 ui2_refresh = FeedFragment.getDeclaredMethod("refresh", boolean.class);
             } catch (NoSuchMethodException ignored) {
             }
-            Method[] methods = FeedFragment.getMethods();
+            Method[] methods = FeedFragment.getDeclaredMethods();
             for (Method method : methods) {
-                if (method.getName().equals("a") && method.getParameterCount() == 2 && method.getParameterTypes()[0] == boolean.class) {
+                if (!Modifier.isFinal(method.getModifiers()) && method.getReturnType() == void.class &&
+                        method.getParameterCount() == 2 && method.getParameterTypes()[0] == boolean.class &&
+                        method.getParameterTypes()[1].getName().startsWith("com.zhihu.android.feed.delegate.")) {
                     ui2_refreshWithType = method;
                     break;
+                }
+            }
+            if (ui2_refreshWithType == null) {
+                for (Method method : FeedFragment.getMethods()) {
+                    if (method.getName().equals("a") && method.getParameterCount() == 2 && method.getParameterTypes()[0] == boolean.class) {
+                        ui2_refreshWithType = method;
+                        break;
+                    }
                 }
             }
             try {

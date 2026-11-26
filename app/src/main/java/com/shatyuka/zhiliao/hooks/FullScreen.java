@@ -18,6 +18,14 @@ public class FullScreen implements IHook {
         try {
             ClearScreenHelper_lambda = classLoader.loadClass("com.zhihu.android.feature.short_container_feature.ui.widget.toolbar.clearscreen.d$c");
         } catch (ClassNotFoundException ignored) {
+            Helper.findClass(classLoader, "com.zhihu.android.feature.short_container_feature.ui.widget.toolbar.clearscreen.",
+                    (Class<?> clazz) -> {
+                        if (Helper.getMethodByParameterTypes(clazz, android.content.Context.class, android.view.ViewGroup.class, android.view.View.class) != null) {
+                            ClearScreenHelper_lambda = classLoader.loadClass(clazz.getName() + "$c");
+                            return true;
+                        }
+                        return false;
+                    });
         }
     }
 

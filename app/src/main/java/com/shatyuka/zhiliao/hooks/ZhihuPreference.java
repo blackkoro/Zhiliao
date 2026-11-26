@@ -148,13 +148,23 @@ public class ZhihuPreference implements IHook {
             getResourceId_MethodName = "v";
         } catch (NoSuchMethodException ignore) {
             findPreference = Helper.getMethodByParameterTypes(BasePreferenceFragment.getSuperclass(), CharSequence.class);
-            setSummary = Preference.getMethod("B0", CharSequence.class);
-            setIcon = Preference.getMethod("r0", Drawable.class);
-            setVisible = Preference.getMethod("E0", boolean.class);
-            getKey = Preference.getMethod("o");
-            setChecked = SwitchPreference.getMethod("O0", boolean.class);
-            getText = EditTextPreference.getMethod("R0");
-            getResourceId_MethodName = "p";
+            try {
+                setSummary = Preference.getMethod("B0", CharSequence.class);
+                setIcon = Preference.getMethod("r0", Drawable.class);
+                setVisible = Preference.getMethod("E0", boolean.class);
+                getKey = Preference.getMethod("o");
+                setChecked = SwitchPreference.getMethod("O0", boolean.class);
+                getText = EditTextPreference.getMethod("R0");
+                getResourceId_MethodName = "p";
+            } catch (NoSuchMethodException ignore2) {
+                setSummary = Preference.getMethod("C0", CharSequence.class);
+                setIcon = Preference.getMethod("s0", Drawable.class);
+                setVisible = Preference.getMethod("F0", boolean.class);
+                getKey = Preference.getMethod("p");
+                setChecked = SwitchPreference.getMethod("P0", boolean.class);
+                getText = EditTextPreference.getMethod("S0");
+                getResourceId_MethodName = "q";
+            }
         }
 
         getLayoutResId_MethodName = Arrays.stream(BasePreferenceFragment.getDeclaredMethods())
