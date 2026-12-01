@@ -2,7 +2,8 @@ name: Android CI
 
 on:
   push:
-    branches: [ master ]
+    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -22,11 +23,11 @@ jobs:
         uses: seanmiddleditch/gha-setup-ninja@master
       - name: Retrieve version
         run: |
-          COMMIT_HASH=$(echo ${{ github.event.head_commit.id }} | head -c 7)
+          COMMIT_HASH=$(echo ${{ github.sha }} | head -c 7)
           APP_VER_NAME=$(grep '^appVerName=' gradle.properties | cut -d'=' -f2)
           echo VERSION=${APP_VER_NAME}_${COMMIT_HASH} >> $GITHUB_ENV
       - name: Write key
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
           if [ ! -z "${{ secrets.KEY_STORE }}" ]; then
             echo releaseStorePassword='${{ secrets.KEY_STORE_PASSWORD }}' >> gradle.properties
