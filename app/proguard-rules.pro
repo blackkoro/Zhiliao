@@ -24,4 +24,5 @@
 -repackageclasses "zhiliao"
 -allowaccessmodification
 -overloadaggressively
+-dontwarn kotlin.jvm.internal.SourceDebugExtension
 
