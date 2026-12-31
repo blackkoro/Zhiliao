@@ -2,6 +2,7 @@ package com.shatyuka.zhiliao;
 
 import android.widget.Toast;
 
+import com.shatyuka.zhiliao.hooks.AllowCopy;
 import com.shatyuka.zhiliao.hooks.AnswerAd;
 import com.shatyuka.zhiliao.hooks.AnswerListAd;
 import com.shatyuka.zhiliao.hooks.Article;
@@ -59,6 +60,7 @@ public class Hooks {
             new Article(),
             new Tag(),
             new SearchAd(),
+            new AllowCopy(),
             new StatusBar(),
             new ThirdPartyLogin(),
             new NavRes(),
