@@ -5,6 +5,7 @@ import com.shatyuka.zhiliao.Helper;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.LinkedList;
+import java.util.List;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -17,6 +18,7 @@ public class SearchAd implements IHook {
     static Field SearchRecommendQuery_content;
     static Field SearchRecommendQuery_recommendQueries;
     static Field HotSearchBean_searchHotList;
+    static Method AlphaSearchFragment_b;
 
     @Override
     public String getName() {
@@ -74,6 +76,12 @@ public class SearchAd implements IHook {
             HotSearchBean_searchHotList = HotSearchBean.getField("searchHotList");
         } catch (ClassNotFoundException | NoSuchFieldException ignored) {
         }
+
+        try {
+            Class<?> AlphaSearchFragment = classLoader.loadClass("com.zhihu.android.app.ui.fragment.search.AlphaSearchFragment");
+            AlphaSearchFragment_b = AlphaSearchFragment.getDeclaredMethod("b", List.class);
+        } catch (ClassNotFoundException | NoSuchMethodException ignored) {
+        }
     }
 
     @Override
@@ -114,5 +122,17 @@ public class SearchAd implements IHook {
         };
         for (Method convert : converts)
             XposedBridge.hookMethod(convert, hook);
+
+        // 大家都在搜：直接丢弃搜索结果，避免只清空数据后残留一个不更新的分组
+        if (AlphaSearchFragment_b != null) {
+            XposedBridge.hookMethod(AlphaSearchFragment_b, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (Helper.prefs.getBoolean("switch_mainswitch", false) && Helper.prefs.getBoolean("switch_searchad", true)) {
+                        param.setResult(null);
+                    }
+                }
+            });
+        }
     }
 }
